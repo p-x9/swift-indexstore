@@ -77,6 +77,69 @@ public final class IndexStore {
         return lib.unit_reader_get_target(reader).toSwiftString()
     }
 
+    /// Whether the unit was produced for a system module or a system header.
+    public func isSystemUnit(_ unit: IndexStoreUnit) throws -> Bool {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_is_system_unit(reader)
+    }
+
+    /// Whether the unit describes a module (e.g. a `.pcm` or `.swiftinterface`) rather than a source file.
+    public func isModuleUnit(_ unit: IndexStoreUnit) throws -> Bool {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_is_module_unit(reader)
+    }
+
+    /// Whether the unit was produced by a debug (`-Onone`) compilation.
+    public func isDebugCompilation(_ unit: IndexStoreUnit) throws -> Bool {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_is_debug_compilation(reader)
+    }
+
+    /// Whether the unit has a main file. Module units usually do not.
+    public func hasMainFile(_ unit: IndexStoreUnit) throws -> Bool {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_has_main_file(reader)
+    }
+
+    /// The working directory of the compilation that produced the unit.
+    public func workingDirectory(for unit: IndexStoreUnit) throws -> String? {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_get_working_dir(reader).toSwiftString()
+    }
+
+    /// The output file (e.g. the object file) of the compilation that produced the unit.
+    public func outputFile(for unit: IndexStoreUnit) throws -> String? {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_get_output_file(reader).toSwiftString()
+    }
+
+    /// The SDK path used by the compilation that produced the unit.
+    public func sysrootPath(for unit: IndexStoreUnit) throws -> String? {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_get_sysroot_path(reader).toSwiftString()
+    }
+
+    /// The identifier of the compiler that produced the unit (e.g. `swift`, `clang`).
+    public func providerIdentifier(for unit: IndexStoreUnit) throws -> String? {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_get_provider_identifier(reader).toSwiftString()
+    }
+
+    /// The version of the compiler that produced the unit.
+    public func providerVersion(for unit: IndexStoreUnit) throws -> String? {
+        let reader = try createUnitReader(for: unit)
+        return lib.unit_reader_get_provider_version(reader).toSwiftString()
+    }
+
+    /// The time the unit was last written.
+    public func modificationDate(for unit: IndexStoreUnit) throws -> Date {
+        let reader = try createUnitReader(for: unit)
+        var seconds: Int64 = 0
+        var nanoseconds: Int64 = 0
+        lib.unit_reader_get_modification_time(reader, &seconds, &nanoseconds)
+        return Date(timeIntervalSince1970: TimeInterval(seconds) + TimeInterval(nanoseconds) / 1_000_000_000)
+    }
+
     // - MARK: ForEach Functions
 
     public func forEachUnits(includeSystem: Bool = true, _ next: (IndexStoreUnit) throws -> Bool) rethrows {

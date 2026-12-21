@@ -79,6 +79,26 @@ final class SwiftIndexStoreTests: XCTestCase {
         XCTAssertNotNil(moduleName)
     }
 
+    func testUnitInformation() throws {
+        let units = indexStore.units()
+        let sourceUnit = try XCTUnwrap(units.first { $0.name?.contains("ViewController") ?? false })
+        XCTAssertFalse(try indexStore.isSystemUnit(sourceUnit))
+        XCTAssertFalse(try indexStore.isModuleUnit(sourceUnit))
+        XCTAssertTrue(try indexStore.hasMainFile(sourceUnit))
+        XCTAssertEqual(try indexStore.providerIdentifier(for: sourceUnit), "swift")
+        let outputFile = try XCTUnwrap(indexStore.outputFile(for: sourceUnit))
+        XCTAssertTrue(outputFile.hasSuffix("ViewController.o"), outputFile)
+        let workingDirectory = try XCTUnwrap(indexStore.workingDirectory(for: sourceUnit))
+        XCTAssertFalse(workingDirectory.isEmpty)
+        XCTAssertLessThan(abs(try indexStore.modificationDate(for: sourceUnit).timeIntervalSinceNow), 60 * 60)
+
+        let moduleUnit = try XCTUnwrap(units.first { $0.name?.contains("TestSystemModule") ?? false })
+        XCTAssertTrue(try indexStore.isSystemUnit(moduleUnit))
+        XCTAssertTrue(try indexStore.isModuleUnit(moduleUnit))
+        XCTAssertFalse(try indexStore.hasMainFile(moduleUnit))
+        XCTAssertEqual(try indexStore.providerIdentifier(for: moduleUnit), "clang")
+    }
+
     func testDependencyModuleName() throws {
         let unit = try XCTUnwrap(indexStore.units().first { $0.name?.contains("TestSystemImport") ?? false })
         let dependencies = try indexStore.recordDependencies(for: unit)
