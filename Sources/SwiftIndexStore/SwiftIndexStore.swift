@@ -393,6 +393,7 @@ public final class IndexStore {
             usr: symbolUsr, name: symbolName,
             kind: symbolKind, subKind: symbolSubKind,
             language: symbolLanguage,
+            properties: IndexStoreSymbol.Property(rawValue: UInt32(truncatingIfNeeded: lib.symbol_get_properties(symbol))),
             anchor: symbol
         )
     }

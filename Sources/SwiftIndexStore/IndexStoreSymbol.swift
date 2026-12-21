@@ -102,6 +102,26 @@ public struct IndexStoreSymbol {
         public var description: String {
             "Property(\(dumpOptions()))"
         }
+
+        /// The access level of a Swift declaration, encoded in bits 17-19.
+        /// `nil` when the toolchain does not record it (or for non-Swift symbols).
+        public var swiftAccessControl: SwiftAccessControl? {
+            SwiftAccessControl(rawValue: rawValue & SwiftAccessControl.mask)
+        }
+    }
+
+    /// The access level of a Swift declaration, as recorded in ``Property``.
+    public enum SwiftAccessControl: UInt32, CaseIterable {
+        /// `private`, or anything more restrictive than `fileprivate`.
+        case lessThanFilePrivate = 0x2_0000 // 1 << 17
+        case filePrivate = 0x4_0000 // 1 << 18
+        case `internal` = 0x6_0000 // 1 << 18 | 1 << 17
+        case package = 0x8_0000 // 1 << 19
+        /// `public` declarations exposed as SPI.
+        case spi = 0xA_0000 // 1 << 19 | 1 << 17
+        case `public` = 0xC_0000 // 1 << 19 | 1 << 18
+
+        static let mask: UInt32 = 0xE_0000
     }
 
     public enum Language: UInt32 {
@@ -116,6 +136,7 @@ public struct IndexStoreSymbol {
     public var kind: Kind
     public var subKind: SubKind
     public var language: Language
+    public var properties: Property
 
     let anchor: indexstore_symbol_t?
 }
