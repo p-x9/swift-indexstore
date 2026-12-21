@@ -10,6 +10,9 @@ class IndexSpace {
 
     var sources: [SourceLocation] = []
 
+    /// Additional arguments passed to every frontend invocation.
+    var extraArguments: [String] = []
+
     var indexStorePath: URL {
         directoryPath.appendingPathComponent("IndexStore")
     }
@@ -56,6 +59,7 @@ class IndexSpace {
                 "-Xcc", "-I\(testSystemModulePath)",
                 "-module-name", location.module
             ]
+            + extraArguments
 
         if let sdkPath = toolchain.sdkPath {
             args += ["-sdk", sdkPath.path]

@@ -60,6 +60,8 @@ public struct IndexStoreSymbol {
         case swiftAccessorRead = 1014
         case swiftAccessorModify = 1015
         case swiftAccessorInit = 1016
+        case swiftAccessorBorrow = 1017
+        case swiftAccessorMutate = 1018
     }
 
     public struct Property: OptionSet, Hashable, OptionSetDisplayable, CustomStringConvertible {

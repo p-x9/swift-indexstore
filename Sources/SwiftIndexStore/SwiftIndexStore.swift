@@ -317,8 +317,10 @@ public final class IndexStore {
         from symbol: indexstore_symbol_t?,
         language: UInt32? = nil,
         lib: LibIndexStore) -> IndexStoreSymbol {
-        let symbolKind = IndexStoreSymbol.Kind(rawValue: lib.symbol_get_kind(symbol).rawValue)!
-        let symbolSubKind = IndexStoreSymbol.SubKind(rawValue: lib.symbol_get_subkind(symbol).rawValue)!
+        // Newer toolchains may emit kinds this library does not know yet.
+        // Fall back instead of trapping so that reading a store never crashes.
+        let symbolKind = IndexStoreSymbol.Kind(rawValue: lib.symbol_get_kind(symbol).rawValue) ?? .unknown
+        let symbolSubKind = IndexStoreSymbol.SubKind(rawValue: lib.symbol_get_subkind(symbol).rawValue) ?? .none
         let symbolUsr = lib.symbol_get_usr(symbol).toSwiftString()
         let symbolName = lib.symbol_get_name(symbol).toSwiftString()
         let symbolLanguage = IndexStoreSymbol.Language(rawValue: language ?? lib.symbol_get_language(symbol).rawValue)!

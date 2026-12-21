@@ -14,6 +14,8 @@ public struct IndexStoreOccurrence {
         public static let `dynamic` = Role(rawValue: INDEXSTORE_SYMBOL_ROLE_DYNAMIC)
         public static let addressOf = Role(rawValue: INDEXSTORE_SYMBOL_ROLE_ADDRESSOF)
         public static let implicit = Role(rawValue: INDEXSTORE_SYMBOL_ROLE_IMPLICIT)
+        public static let undefinition = Role(rawValue: INDEXSTORE_SYMBOL_ROLE_UNDEFINITION)
+        public static let nameReference = Role(rawValue: INDEXSTORE_SYMBOL_ROLE_NAMEREFERENCE)
 
         public static let childOf = Role(rawValue: INDEXSTORE_SYMBOL_ROLE_REL_CHILDOF)
         public static let baseOf = Role(rawValue: INDEXSTORE_SYMBOL_ROLE_REL_BASEOF)
@@ -48,6 +50,8 @@ public struct IndexStoreOccurrence {
             (.`dynamic`, "dynamic"),
             (.addressOf, "addressOf"),
             (.implicit, "implicit"),
+            (.undefinition, "undefinition"),
+            (.nameReference, "nameReference"),
 
             (.childOf, "childOf"),
             (.baseOf, "baseOf"),
