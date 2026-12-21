@@ -236,6 +236,31 @@ final class SwiftIndexStoreTests: XCTestCase {
         }
     }
 
+    func testOccurrencesForSymbolsReadInEarlierCallbacks() throws {
+        let unit = indexStore.units().first(where: { $0.name!.contains("ViewController") })!
+        let dependencies = try indexStore.recordDependencies(for: unit)
+        let record = try XCTUnwrap(dependencies
+            .compactMap { $0.record }
+            .first(where: { $0.filePath!.contains("ViewController.swift") })
+        )
+
+        // Symbols collected while `forEachSymbols` runs, passed together once both are read.
+        var symbols: [IndexStoreSymbol] = []
+        var occurrences: [IndexStoreOccurrence] = []
+        try indexStore.forEachSymbols(for: record) { symbol in
+            guard symbol.name == "viewModel" || symbol.name == "name" else { return true }
+            symbols.append(symbol)
+            if symbols.count == 2 {
+                occurrences = try indexStore.occurrences(for: record, symbols: symbols, relatedSymbols: [])
+            }
+            return true
+        }
+
+        XCTAssertEqual(symbols.count, 2)
+        let found = Set(occurrences.map { "\($0.symbol.name ?? ""):\($0.location.line):\($0.location.column)" })
+        XCTAssertEqual(found, ["viewModel:2:7", "viewModel:4:11", "viewModel:8:12", "name:4:21", "name:8:22"])
+    }
+
     func testRelations() throws {
         let unit = indexStore.units().first(where: { $0.name!.contains("ViewController") })!
         let dependencies = try indexStore.recordDependencies(for: unit)

@@ -196,7 +196,9 @@ public final class IndexStore {
         try withoutActuallyEscaping(next) { next in
             let handler = Ctx((next, scope), lib: lib)
             let ctx = Unmanaged.passUnretained(handler).toOpaque()
-            _ = lib.record_reader_symbols_apply_f(reader, true, ctx) { ctx, symbol -> Bool in
+            // Cached, so that each symbol stays valid until the reader is disposed: `nocache` reads every symbol
+            // into one temporary, which the next symbol overwrites.
+            _ = lib.record_reader_symbols_apply_f(reader, false, ctx) { ctx, symbol -> Bool in
                 let ctx = Unmanaged<Ctx>.fromOpaque(ctx!).takeUnretainedValue()
                 let sym = IndexStore.createSymbol(from: symbol, scope: ctx.content.scope, lib: ctx.lib)
                 do { return try ctx.content.next(sym) } catch {
