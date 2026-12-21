@@ -239,7 +239,25 @@ public final class IndexStore {
             scope.isAlive = false
             lib.record_reader_dispose(reader)
         }
+        var symbols = symbols.map { $0.anchor }
+        var relatedSymbols = relatedSymbols.map { $0.anchor }
+        try forEachOccurrences(
+            reader: reader, record: record, scope: scope,
+            symbols: &symbols, relatedSymbols: &relatedSymbols,
+            language: language, next
+        )
+    }
 
+    /// Calls `next` for the occurrences of `symbols` and those related to `relatedSymbols`, read by `reader`.
+    private func forEachOccurrences(
+        reader: indexstore_record_reader_t,
+        record: IndexStoreUnit.Dependency.Record,
+        scope: RecordScope,
+        symbols: inout [indexstore_symbol_t?],
+        relatedSymbols: inout [indexstore_symbol_t?],
+        language: IndexStoreSymbol.Language?,
+        _ next: (IndexStoreOccurrence) throws -> Bool
+    ) throws {
         typealias Ctx = Context<(
             next: (IndexStoreOccurrence) throws -> Bool,
             recordPath: String?,
@@ -251,8 +269,6 @@ public final class IndexStore {
         try withoutActuallyEscaping(next) { next in
             let handler = Ctx((next, record.filePath, record.isSystem, language?.rawValue, scope), api: lib.functions)
             let ctx = Unmanaged.passUnretained(handler).toOpaque()
-            var symbols = symbols.map { $0.anchor }
-            var relatedSymbols = relatedSymbols.map { $0.anchor }
             _ = try symbols.withContiguousMutableStorageIfAvailable { syms in
                 _ = try relatedSymbols.withContiguousMutableStorageIfAvailable { relatedSyms in
                     _ = lib.record_reader_occurrences_of_symbols_apply_f(
@@ -280,6 +296,70 @@ public final class IndexStore {
                 }
             }
         }
+    }
+
+    /// Calls `next` for the occurrences of the record's symbols that satisfy `isIncluded`, and for the
+    /// occurrences with a relation to a symbol that satisfies `isRelatedIncluded`, reading the record once.
+    ///
+    /// When no symbol satisfies either condition, no occurrence is read. Cheaper than reading every
+    /// occurrence when few symbols are wanted, since the others are skipped inside libIndexStore.
+    public func forEachOccurrences(
+        for record: IndexStoreUnit.Dependency.Record,
+        ofSymbolsWhere isIncluded: (IndexStoreSymbol) throws -> Bool,
+        relatedToSymbolsWhere isRelatedIncluded: (IndexStoreSymbol) throws -> Bool = { _ in false },
+        language: IndexStoreSymbol.Language? = nil,
+        _ next: (IndexStoreOccurrence) throws -> Bool
+    ) throws {
+        guard let reader = try lib.throwsfy({ lib.record_reader_create(store, record.name, &$0) }) else {
+            throw IndexStoreError.unableCreateRecordReader(record.name)
+        }
+        let scope = RecordScope(recordName: record.name)
+        defer {
+            scope.isAlive = false
+            lib.record_reader_dispose(reader)
+        }
+
+        var symbols: [indexstore_symbol_t?] = []
+        var relatedSymbols: [indexstore_symbol_t?] = []
+        typealias SymbolCtx = Context<(
+            isIncluded: (IndexStoreSymbol) throws -> Bool,
+            isRelatedIncluded: (IndexStoreSymbol) throws -> Bool,
+            scope: RecordScope,
+            symbols: [indexstore_symbol_t?],
+            relatedSymbols: [indexstore_symbol_t?]
+        )>
+        try withoutActuallyEscaping(isIncluded) { isIncluded in
+            try withoutActuallyEscaping(isRelatedIncluded) { isRelatedIncluded in
+                let handler = SymbolCtx((isIncluded, isRelatedIncluded, scope, [], []), api: lib.functions)
+                let ctx = Unmanaged.passUnretained(handler).toOpaque()
+                // Cached, so that each symbol stays valid until the reader is disposed: `nocache` reads every
+                // symbol into one temporary, which the next symbol overwrites.
+                _ = lib.record_reader_symbols_apply_f(reader, false, ctx) { ctx, symbol -> Bool in
+                    let ctx = Unmanaged<SymbolCtx>.fromOpaque(ctx!).takeUnretainedValue()
+                    let sym = IndexStore.createSymbol(from: symbol, scope: ctx.content.scope, api: ctx.api)
+                    do {
+                        if try ctx.content.isIncluded(sym) { ctx.content.symbols.append(symbol) }
+                        if try ctx.content.isRelatedIncluded(sym) { ctx.content.relatedSymbols.append(symbol) }
+                        return true
+                    } catch {
+                        ctx.error = error
+                        return false
+                    }
+                }
+                if let error = handler.error {
+                    throw error
+                }
+                symbols = handler.content.symbols
+                relatedSymbols = handler.content.relatedSymbols
+            }
+        }
+        // Empty filters would select every occurrence.
+        guard !symbols.isEmpty || !relatedSymbols.isEmpty else { return }
+        try forEachOccurrences(
+            reader: reader, record: record, scope: scope,
+            symbols: &symbols, relatedSymbols: &relatedSymbols,
+            language: language, next
+        )
     }
 
     public func forEachOccurrences(
