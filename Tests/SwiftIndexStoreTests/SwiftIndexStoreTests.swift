@@ -113,6 +113,32 @@ final class SwiftIndexStoreTests: XCTestCase {
         XCTAssertTrue(dependencies.contains { $0.unit != nil && $0.moduleName == "Swift" })
     }
 
+    func testHandleLifetime() throws {
+        let unit = try XCTUnwrap(indexStore.units().first { $0.name?.contains("ViewController") ?? false })
+        let record = try XCTUnwrap(indexStore.recordDependencies(for: unit)
+            .compactMap { $0.record }
+            .first(where: { $0.filePath?.contains("ViewController.swift") ?? false })
+        )
+
+        var previous: IndexStoreOccurrence?
+        try indexStore.forEachOccurrences(for: record) { occ in
+            XCTAssertTrue(occ.isAccessible)
+            XCTAssertTrue(occ.symbol.scope?.isAlive ?? false)
+            // libIndexStore reuses the occurrence object, so the previous one is stale.
+            if let previous = previous {
+                XCTAssertFalse(previous.isAccessible)
+            }
+            previous = occ
+            return true
+        }
+        XCTAssertFalse(try XCTUnwrap(previous).isAccessible)
+
+        let collected = try indexStore.occurrences(for: record)
+        XCTAssertFalse(collected.isEmpty)
+        XCTAssertFalse(collected.contains { $0.isAccessible })
+        XCTAssertFalse(collected.contains { $0.symbol.scope?.isAlive ?? true })
+    }
+
     func testDependency() throws {
         let unit = indexStore.units().first(where: { $0.name?.contains("ViewController") ?? false })!
         let dependencies = try indexStore.recordDependencies(for: unit)

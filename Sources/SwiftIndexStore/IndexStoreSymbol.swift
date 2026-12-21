@@ -138,5 +138,7 @@ public struct IndexStoreSymbol {
     public var language: Language
     public var properties: Property
 
+    /// Only valid while the record reader that produced this symbol is alive.
     let anchor: indexstore_symbol_t?
+    let scope: RecordScope?
 }

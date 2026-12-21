@@ -179,19 +179,27 @@ public final class IndexStore {
         }
     }
 
+    /// Calls `next` for every symbol of the record.
+    ///
+    /// The symbols can be passed to ``forEachOccurrences(for:symbols:relatedSymbols:language:_:)``
+    /// for the same record only while this call has not returned yet.
     public func forEachSymbols(for record: IndexStoreUnit.Dependency.Record, _ next: (IndexStoreSymbol) throws -> Bool) throws {
         guard let reader = try lib.throwsfy({ lib.record_reader_create(store, record.name, &$0) }) else {
             throw IndexStoreError.unableCreateRecordReader(record.name)
         }
-        defer { lib.record_reader_dispose(reader) }
-        typealias Ctx = Context<(IndexStoreSymbol) throws -> Bool>
+        let scope = RecordScope(recordName: record.name)
+        defer {
+            scope.isAlive = false
+            lib.record_reader_dispose(reader)
+        }
+        typealias Ctx = Context<(next: (IndexStoreSymbol) throws -> Bool, scope: RecordScope)>
         try withoutActuallyEscaping(next) { next in
-            let handler = Ctx(next, lib: lib)
+            let handler = Ctx((next, scope), lib: lib)
             let ctx = Unmanaged.passUnretained(handler).toOpaque()
             _ = lib.record_reader_symbols_apply_f(reader, true, ctx) { ctx, symbol -> Bool in
                 let ctx = Unmanaged<Ctx>.fromOpaque(ctx!).takeUnretainedValue()
-                let sym = IndexStore.createSymbol(from: symbol, lib: ctx.lib)
-                do { return try ctx.content(sym) } catch {
+                let sym = IndexStore.createSymbol(from: symbol, scope: ctx.content.scope, lib: ctx.lib)
+                do { return try ctx.content.next(sym) } catch {
                     ctx.error = error
                     return false
                 }
@@ -207,21 +215,39 @@ public final class IndexStore {
                                    relatedSymbols: [IndexStoreSymbol],
                                    language: IndexStoreSymbol.Language? = nil,
                                    _ next: (IndexStoreOccurrence) throws -> Bool) throws {
+        // Symbols are matched by their index inside the record they were read from, through a pointer
+        // owned by that record's reader. Symbols from another record would silently match unrelated
+        // declarations, and symbols whose reader is gone would read freed memory.
+        for symbol in symbols + relatedSymbols {
+            precondition(
+                symbol.scope?.isAlive == true,
+                "The symbol is no longer valid. Filter with symbols obtained inside forEachSymbols / forEachOccurrences for the same record."
+            )
+            precondition(
+                symbol.scope?.recordName == record.name,
+                "The symbol was read from record '\(symbol.scope?.recordName ?? "")', not '\(record.name ?? "")'."
+            )
+        }
 
         guard let reader = try lib.throwsfy({ lib.record_reader_create(store, record.name, &$0) }) else {
             throw IndexStoreError.unableCreateRecordReader(record.name)
         }
-        defer { lib.record_reader_dispose(reader) }
+        let scope = RecordScope(recordName: record.name)
+        defer {
+            scope.isAlive = false
+            lib.record_reader_dispose(reader)
+        }
 
         typealias Ctx = Context<(
             next: (IndexStoreOccurrence) throws -> Bool,
             recordPath: String?,
             isSystem: Bool,
-            language: UInt32?
+            language: UInt32?,
+            scope: RecordScope
         )>
 
         try withoutActuallyEscaping(next) { next in
-            let handler = Ctx((next, record.filePath, record.isSystem, language?.rawValue), lib: lib)
+            let handler = Ctx((next, record.filePath, record.isSystem, language?.rawValue, scope), lib: lib)
             let ctx = Unmanaged.passUnretained(handler).toOpaque()
             var symbols = symbols.map { $0.anchor }
             var relatedSymbols = relatedSymbols.map { $0.anchor }
@@ -238,6 +264,7 @@ public final class IndexStore {
                             recordPath: ctx.content.recordPath,
                             isSystem: ctx.content.isSystem,
                             language: ctx.content.language,
+                            scope: ctx.content.scope,
                             lib: ctx.lib
                         ) else { return true }
                         do { return try ctx.content.next(occ) } catch {
@@ -260,16 +287,21 @@ public final class IndexStore {
         guard let reader = try lib.throwsfy({ lib.record_reader_create(store, record.name, &$0) }) else {
             throw IndexStoreError.unableCreateRecordReader(record.name)
         }
-        defer { lib.record_reader_dispose(reader) }
+        let scope = RecordScope(recordName: record.name)
+        defer {
+            scope.isAlive = false
+            lib.record_reader_dispose(reader)
+        }
         typealias Ctx = Context<(
             next: (IndexStoreOccurrence) throws -> Bool,
             recordPath: String?,
             isSystem: Bool,
-            language: UInt32?
+            language: UInt32?,
+            scope: RecordScope
         )>
 
         try withoutActuallyEscaping(next) { next in
-            let handler = Ctx((next, record.filePath, record.isSystem, language?.rawValue), lib: lib)
+            let handler = Ctx((next, record.filePath, record.isSystem, language?.rawValue, scope), lib: lib)
             let ctx = Unmanaged.passUnretained(handler).toOpaque()
             _ = lib.record_reader_occurrences_apply_f(reader, ctx) { ctx, occurrence -> Bool in
                 let ctx = Unmanaged<Ctx>.fromOpaque(ctx!).takeUnretainedValue()
@@ -278,6 +310,7 @@ public final class IndexStore {
                     recordPath: ctx.content.recordPath,
                     isSystem: ctx.content.isSystem,
                     language: ctx.content.language,
+                    scope: ctx.content.scope,
                     lib: ctx.lib
                 ) else { return true }
                 do { return try ctx.content.next(occ) } catch {
@@ -291,20 +324,29 @@ public final class IndexStore {
         }
     }
 
+    /// Calls `next` for every relation of the occurrence.
+    ///
+    /// libIndexStore hands out each occurrence only for the duration of its callback, so this must be
+    /// called from inside the `forEachOccurrences` callback that produced `occ`.
     public func forEachRelations(for occ: IndexStoreOccurrence, _ next: (IndexStoreRelation) throws -> Bool) rethrows {
-        typealias Ctx = Context<((IndexStoreRelation) throws -> Bool)>
+        precondition(
+            occ.isAccessible,
+            "relations(for:) must be called inside the forEachOccurrences callback that produced the occurrence."
+        )
+        typealias Ctx = Context<(next: (IndexStoreRelation) throws -> Bool, scope: RecordScope?)>
         try withoutActuallyEscaping(next) { next in
-            let handler = Ctx(next, lib: lib)
+            let handler = Ctx((next, occ.scope), lib: lib)
             let ctx = Unmanaged.passUnretained(handler).toOpaque()
             _ = lib.occurrence_relations_apply_f(occ.anchor, ctx) { ctx, relation -> Bool in
                 let ctx = Unmanaged<Ctx>.fromOpaque(ctx!).takeUnretainedValue()
                 let roles = IndexStoreOccurrence.Role(rawValue: ctx.lib.symbol_relation_get_roles(relation))
                 let symbol = IndexStore.createSymbol(
                     from: ctx.lib.symbol_relation_get_symbol(relation),
+                    scope: ctx.content.scope,
                     lib: ctx.lib
                 )
                 let rel = IndexStoreRelation(roles: roles, symbol: symbol)
-                do { return try ctx.content(rel) } catch {
+                do { return try ctx.content.next(rel) } catch {
                     ctx.error = error
                     return false
                 }
@@ -381,6 +423,7 @@ public final class IndexStore {
     private static func createSymbol(
         from symbol: indexstore_symbol_t?,
         language: UInt32? = nil,
+        scope: RecordScope?,
         lib: LibIndexStore) -> IndexStoreSymbol {
         // Newer toolchains may emit kinds this library does not know yet.
         // Fall back instead of trapping so that reading a store never crashes.
@@ -394,7 +437,8 @@ public final class IndexStore {
             kind: symbolKind, subKind: symbolSubKind,
             language: symbolLanguage,
             properties: IndexStoreSymbol.Property(rawValue: UInt32(truncatingIfNeeded: lib.symbol_get_properties(symbol))),
-            anchor: symbol
+            anchor: symbol,
+            scope: scope
         )
     }
 
@@ -403,6 +447,7 @@ public final class IndexStore {
         recordPath: String?,
         isSystem: Bool,
         language: UInt32?,
+        scope: RecordScope,
         lib: LibIndexStore
     ) -> IndexStoreOccurrence? {
         let symbol = lib.occurrence_get_symbol(occurrence)
@@ -416,6 +461,7 @@ public final class IndexStore {
         let sym = IndexStore.createSymbol(
             from: symbol,
             language: language,
+            scope: scope,
             lib: lib
         )
         var line: UInt32 = 0
@@ -425,7 +471,11 @@ public final class IndexStore {
             path: recordPath, isSystem: isSystem,
             line: Int64(line), column: Int64(column)
         )
-        return IndexStoreOccurrence(roles: symbolRoles, symbol: sym, location: location, anchor: occurrence)
+        scope.occurrenceGeneration &+= 1
+        return IndexStoreOccurrence(
+            roles: symbolRoles, symbol: sym, location: location,
+            anchor: occurrence, scope: scope, generation: scope.occurrenceGeneration
+        )
     }
 
     private func collect<T>(forEachFn: ((T) -> Bool) throws -> Void) rethrows -> [T] {

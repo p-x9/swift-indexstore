@@ -81,6 +81,15 @@ public struct IndexStoreOccurrence {
     public var symbol: IndexStoreSymbol
     public var location: Location
 
+    /// Only valid during the callback that produced this occurrence.
     let anchor: indexstore_occurrence_t?
+    let scope: RecordScope?
+    let generation: Int
+
+    /// Whether the underlying libIndexStore occurrence can still be accessed.
+    var isAccessible: Bool {
+        guard let scope = scope else { return false }
+        return scope.isAlive && scope.occurrenceGeneration == generation
+    }
 
 }
