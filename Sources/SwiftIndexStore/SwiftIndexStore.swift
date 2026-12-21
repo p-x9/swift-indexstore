@@ -513,10 +513,14 @@ extension Bool {
 }
 
 extension indexstore_string_ref_t {
+    /// Decodes the UTF-8 bytes, or returns `nil` when they are not valid UTF-8.
     fileprivate func toSwiftString() -> String? {
-        guard data != nil else { return nil }
-        return String(
-            data: Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: data), count: length, deallocator: .none),
-            encoding: .utf8)
+        guard let data else { return nil }
+        let bytes = UnsafeBufferPointer(start: UnsafeRawPointer(data).assumingMemoryBound(to: UInt8.self), count: length)
+        let string = String(decoding: bytes, as: UTF8.self)
+        // Decoding replaces invalid bytes, so a result that differs from the bytes means they were invalid.
+        // Names and USRs are usually ASCII, which is always valid.
+        guard bytes.allSatisfy({ $0 < 0x80 }) || string.utf8.elementsEqual(bytes) else { return nil }
+        return string
     }
 }
