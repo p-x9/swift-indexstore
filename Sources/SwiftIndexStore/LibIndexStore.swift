@@ -5,17 +5,27 @@ import _CIndexStore
 public class LibIndexStore {
 
     private let url: URL
-    private let api: indexstore_functions_t
+    /// The function table, allocated once so that ``functions`` can point at it.
+    private let table: UnsafeMutablePointer<indexstore_functions_t>
 
     init(url: URL, api: indexstore_functions_t) {
         self.url = url
-        self.api = api
+        self.table = .allocate(capacity: 1)
+        self.table.initialize(to: api)
+    }
+
+    deinit {
+        table.deinitialize(count: 1)
+        table.deallocate()
     }
 
     func getPath() -> String { url.path }
 
+    /// The function table, for code that calls libIndexStore once per symbol or occurrence.
+    var functions: IndexStoreFunctions { IndexStoreFunctions(table: table) }
+
     subscript<T>(dynamicMember keyPath: KeyPath<indexstore_functions_t, T>) -> T {
-        api[keyPath: keyPath]
+        functions[dynamicMember: keyPath]
     }
 
     public static func open(url: URL) throws -> LibIndexStore {
@@ -113,5 +123,19 @@ public class LibIndexStore {
         )
         stdoutContent.removeLast()
         return URL(fileURLWithPath: stdoutContent)
+    }
+}
+
+/// The functions of libIndexStore, read through a pointer into ``LibIndexStore``.
+///
+/// Callbacks that run once per symbol or occurrence use it instead of ``LibIndexStore``: retaining that one
+/// shared instance on every call makes threads that read records in parallel wait on its reference count.
+/// It is valid while the ``LibIndexStore`` it comes from is alive, which the ``IndexStore`` using it keeps.
+@dynamicMemberLookup
+struct IndexStoreFunctions {
+    let table: UnsafePointer<indexstore_functions_t>
+
+    subscript<T>(dynamicMember keyPath: KeyPath<indexstore_functions_t, T>) -> T {
+        table.pointee[keyPath: keyPath]
     }
 }
