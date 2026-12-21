@@ -82,6 +82,8 @@ public class LibIndexStore {
         api.symbol_get_usr = try requireSym(dylib, "indexstore_symbol_get_usr")
         api.symbol_get_name = try requireSym(dylib, "indexstore_symbol_get_name")
         api.symbol_get_properties = try requireSym(dylib, "indexstore_symbol_get_properties")
+        api.symbol_get_roles = try requireSym(dylib, "indexstore_symbol_get_roles")
+        api.symbol_get_related_roles = try requireSym(dylib, "indexstore_symbol_get_related_roles")
         api.occurrence_get_line_col = try requireSym(dylib, "indexstore_occurrence_get_line_col")
         api.error_get_description = try requireSym(dylib, "indexstore_error_get_description")
         api.occurrence_relations_apply_f = try requireSym(dylib, "indexstore_occurrence_relations_apply_f")

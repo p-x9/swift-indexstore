@@ -137,6 +137,10 @@ public struct IndexStoreSymbol {
     public var subKind: SubKind
     public var language: Language
     public var properties: Property
+    /// The roles of all occurrences of the symbol in the record, e.g. whether the record declares it.
+    public var roles: IndexStoreOccurrence.Role
+    /// The roles of all relations to the symbol from occurrences in the record.
+    public var relatedRoles: IndexStoreOccurrence.Role
 
     /// Only valid while the record reader that produced this symbol is alive.
     let anchor: indexstore_symbol_t?

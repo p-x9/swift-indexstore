@@ -439,6 +439,8 @@ public final class IndexStore {
             kind: symbolKind, subKind: symbolSubKind,
             language: symbolLanguage,
             properties: IndexStoreSymbol.Property(rawValue: UInt32(truncatingIfNeeded: api.symbol_get_properties(symbol))),
+            roles: IndexStoreOccurrence.Role(rawValue: api.symbol_get_roles(symbol)),
+            relatedRoles: IndexStoreOccurrence.Role(rawValue: api.symbol_get_related_roles(symbol)),
             anchor: symbol,
             scope: scope
         )
