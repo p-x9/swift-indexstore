@@ -79,6 +79,20 @@ final class SwiftIndexStoreTests: XCTestCase {
         XCTAssertNotNil(moduleName)
     }
 
+    func testDependencyModuleName() throws {
+        let unit = try XCTUnwrap(indexStore.units().first { $0.name?.contains("TestSystemImport") ?? false })
+        let dependencies = try indexStore.recordDependencies(for: unit)
+
+        let moduleDependency = try XCTUnwrap(dependencies
+            .compactMap { $0.unit }
+            .first(where: { $0.filePath?.contains("TestSystemModule") ?? false })
+        )
+        XCTAssertEqual(moduleDependency.moduleName, "TestSystemModule")
+
+        // Modules that are not indexed themselves still have their module name recorded.
+        XCTAssertTrue(dependencies.contains { $0.unit != nil && $0.moduleName == "Swift" })
+    }
+
     func testDependency() throws {
         let unit = indexStore.units().first(where: { $0.name?.contains("ViewController") ?? false })!
         let dependencies = try indexStore.recordDependencies(for: unit)

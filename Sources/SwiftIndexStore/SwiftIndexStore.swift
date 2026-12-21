@@ -297,11 +297,13 @@ public final class IndexStore {
         let name = lib.unit_dependency_get_name(dependency).toSwiftString()
         let filePath = lib.unit_dependency_get_filepath(dependency).toSwiftString()
         let isSystem = lib.unit_dependency_is_system(dependency)
+        let moduleName = lib.unit_dependency_get_modulename(dependency).toSwiftString()
         func create<T>() -> IndexStoreUnit.Dependency.Content<T> {
             IndexStoreUnit.Dependency.Content(
                 name: name,
                 filePath: filePath,
                 isSystem: isSystem,
+                moduleName: moduleName,
                 anchor: dependency
             )
         }

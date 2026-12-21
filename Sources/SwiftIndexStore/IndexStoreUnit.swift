@@ -56,10 +56,21 @@ public struct IndexStoreUnit: Hashable {
             }
         }
 
+        /// The name of the module the dependency belongs to, if the store records one.
+        public var moduleName: String? {
+            switch self {
+            case .record(let record): return record.moduleName
+            case .unit(let unit): return unit.moduleName
+            case .file(let file): return file.moduleName
+            }
+        }
+
         public struct Content<Kind> {
             public var name: String?
             public var filePath: String?
             public var isSystem: Bool
+            /// The name of the module the dependency belongs to, if the store records one.
+            public var moduleName: String?
 
             let anchor: indexstore_unit_dependency_t?
         }
